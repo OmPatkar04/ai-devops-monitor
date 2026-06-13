@@ -1,0 +1,9 @@
+fastapi==0.111.0
+uvicorn[standard]
+psutil
+python-dotenv
+google-generativeai
+websockets
+jinja2==3.1.4
+starlette==0.37.2
+python-multipart
