@@ -1,19 +1,21 @@
 import os
-import google.generativeai as genai
+import re
+import json
+from google import genai
 from dotenv import load_dotenv
 
 load_dotenv()
 
+
 def analyze_metrics(metrics: dict) -> dict:
     api_key = os.getenv("GEMINI_API_KEY")
-    
+
     if not api_key:
         return get_mock_analysis(metrics)
-    
+
     try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-1.5-flash')
-        
+        client = genai.Client(api_key=api_key)
+
         cpu = metrics.get("cpu", {})
         memory = metrics.get("memory", {})
         disk = metrics.get("disk", {})
@@ -21,7 +23,6 @@ def analyze_metrics(metrics: dict) -> dict:
         system = metrics.get("system", {})
 
         prompt = f"""You are a DevOps expert analyzing server health metrics.
-
 System: {system.get('os', 'Unknown')}
 Uptime: {system.get('uptime', 'Unknown')}
 CPU Usage: {cpu.get('percent', 0)}% ({cpu.get('count', 0)} cores)
@@ -30,14 +31,16 @@ Disk Usage: {disk.get('disks', [{}])[0].get('percent', 0) if disk.get('disks') e
 Active Alerts: {len(alerts)}
 {chr(10).join([f"- {a['level'].upper()}: {a['message']}" for a in alerts]) if alerts else "None"}
 
-Respond ONLY with a JSON object, no markdown, no backticks:
-{{"health_score": <0-100>, "overall_health": "<one sentence>", "top_concern": "<one sentence>", "recommendation": "<one-two sentences>", "prediction": "<one sentence>"}}"""
+Respond ONLY with a JSON object, no markdown, no backticks, no extra text:
+{{"health_score": <number 0-100>, "overall_health": "<one sentence>", "top_concern": "<one sentence>", "recommendation": "<one to two sentences>", "prediction": "<one sentence>"}}"""
 
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model="gemini-2.0-flash",
+            contents=prompt
+        )
+
         response_text = response.text.strip()
-        
-        import json
-        import re
+
         json_match = re.search(r'\{.*\}', response_text, re.DOTALL)
         if json_match:
             analysis = json.loads(json_match.group())
@@ -45,7 +48,7 @@ Respond ONLY with a JSON object, no markdown, no backticks:
             analysis = {
                 "health_score": 85,
                 "overall_health": response_text[:100],
-                "top_concern": "See analysis",
+                "top_concern": "See full analysis",
                 "recommendation": response_text,
                 "prediction": "Monitor closely"
             }
